@@ -4,12 +4,25 @@ const ESP32_IP_KEY = "esp32_ip_address";
 const READINGS_LOG_KEY = "sensor_readings_log";
 const MAX_LOG_ENTRIES = 200;
 
+export const OUTPUT_PIN_COUNT = 10;
+export const BUTTON_PIN_COUNT = 10;
+
 export interface SensorReading {
   id: string;
   temperature: number;
   humidity: number;
   pressure: number;
   timestamp: number;
+}
+
+export interface PinStates {
+  outputs: boolean[];
+  buttons: boolean[];
+}
+
+export interface Esp32Data {
+  sensor: SensorReading;
+  pins: PinStates;
 }
 
 export async function getEsp32Ip(): Promise<string> {
@@ -59,37 +72,43 @@ function parseResponse(data: any): { temperature: number; humidity: number; pres
   return { temperature, humidity, pressure };
 }
 
-export async function fetchSensorData(ip?: string): Promise<SensorReading> {
-  const address = ip || (await getEsp32Ip());
-  const url = `http://${address}/`;
+function parsePinStates(data: any): PinStates {
+  const defaultOutputs = Array(OUTPUT_PIN_COUNT).fill(false);
+  const defaultButtons = Array(BUTTON_PIN_COUNT).fill(false);
 
+  if (!data || typeof data !== "object") {
+    return { outputs: defaultOutputs, buttons: defaultButtons };
+  }
+
+  const outputs = Array.isArray(data.outputs)
+    ? data.outputs.map((v: any) => v === 1 || v === true).slice(0, OUTPUT_PIN_COUNT)
+    : defaultOutputs;
+
+  const buttons = Array.isArray(data.buttons)
+    ? data.buttons.map((v: any) => v === 1 || v === true).slice(0, BUTTON_PIN_COUNT)
+    : defaultButtons;
+
+  while (outputs.length < OUTPUT_PIN_COUNT) outputs.push(false);
+  while (buttons.length < BUTTON_PIN_COUNT) buttons.push(false);
+
+  return { outputs, buttons };
+}
+
+async function espFetch(url: string, options?: RequestInit): Promise<Response> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 8000);
 
   try {
     const response = await globalThis.fetch(url, {
+      ...options,
       signal: controller.signal,
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...(options?.headers || {}) },
     });
-
     clearTimeout(timeoutId);
-
     if (!response.ok) {
       throw new Error(`ESP32 responded with status ${response.status}`);
     }
-
-    const raw = await response.json();
-    const parsed = parseResponse(raw);
-
-    if (!parsed) {
-      throw new Error("Could not parse sensor data from ESP32 response");
-    }
-
-    return {
-      id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
-      ...parsed,
-      timestamp: Date.now(),
-    };
+    return response;
   } catch (error: any) {
     clearTimeout(timeoutId);
     if (error.name === "AbortError") {
@@ -97,6 +116,44 @@ export async function fetchSensorData(ip?: string): Promise<SensorReading> {
     }
     throw error;
   }
+}
+
+export async function fetchAllData(ip?: string): Promise<Esp32Data> {
+  const address = ip || (await getEsp32Ip());
+  const url = `http://${address}/`;
+
+  const response = await espFetch(url);
+  const raw = await response.json();
+
+  const parsed = parseResponse(raw);
+  if (!parsed) {
+    throw new Error("Could not parse sensor data from ESP32 response");
+  }
+
+  const pins = parsePinStates(raw);
+
+  return {
+    sensor: {
+      id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+      ...parsed,
+      timestamp: Date.now(),
+    },
+    pins,
+  };
+}
+
+export async function fetchSensorData(ip?: string): Promise<SensorReading> {
+  const data = await fetchAllData(ip);
+  return data.sensor;
+}
+
+export async function setOutputPin(pinIndex: number, state: boolean, ip?: string): Promise<PinStates> {
+  const address = ip || (await getEsp32Ip());
+  const url = `http://${address}/pin?id=${pinIndex}&state=${state ? 1 : 0}`;
+
+  const response = await espFetch(url, { method: "GET" });
+  const raw = await response.json();
+  return parsePinStates(raw);
 }
 
 export async function saveReading(reading: SensorReading): Promise<void> {
