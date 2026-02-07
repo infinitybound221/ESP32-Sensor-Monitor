@@ -11,28 +11,30 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
+  ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons, Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import Animated, {
-  FadeIn,
-  useAnimatedStyle,
-  withSpring,
-  useSharedValue,
-} from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import Colors from "@/constants/colors";
 import { SensorCard } from "@/components/SensorCard";
 import { ReadingLogItem } from "@/components/ReadingLogItem";
 import { ConnectionStatus } from "@/components/ConnectionStatus";
+import { PinControl } from "@/components/PinControl";
+import { ButtonStatus } from "@/components/ButtonStatus";
 import {
-  fetchSensorData,
+  fetchAllData,
+  setOutputPin,
   saveReading,
   getReadingsLog,
   clearReadingsLog,
   getEsp32Ip,
   setEsp32Ip,
+  OUTPUT_PIN_COUNT,
+  BUTTON_PIN_COUNT,
   type SensorReading,
+  type PinStates,
 } from "@/lib/esp32";
 
 const AUTO_REFRESH_INTERVALS = [
@@ -58,6 +60,12 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const [pinStates, setPinStates] = useState<PinStates>({
+    outputs: Array(OUTPUT_PIN_COUNT).fill(false),
+    buttons: Array(BUTTON_PIN_COUNT).fill(false),
+  });
+  const [togglingPin, setTogglingPin] = useState<number | null>(null);
+
   useEffect(() => {
     loadStoredData();
   }, []);
@@ -77,12 +85,13 @@ export default function DashboardScreen() {
     setIsLoading(true);
     setError(null);
     try {
-      const reading = await fetchSensorData(ip);
-      setCurrentReading(reading);
+      const data = await fetchAllData(ip);
+      setCurrentReading(data.sensor);
+      setPinStates(data.pins);
       setIsConnected(true);
       setLastUpdate(Date.now());
-      await saveReading(reading);
-      setLog((prev) => [reading, ...prev].slice(0, 200));
+      await saveReading(data.sensor);
+      setLog((prev) => [data.sensor, ...prev].slice(0, 200));
       if (Platform.OS !== "web") {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
@@ -118,6 +127,28 @@ export default function DashboardScreen() {
     setRefreshing(true);
     await fetchData();
     setRefreshing(false);
+  };
+
+  const handleTogglePin = async (index: number, newState: boolean) => {
+    setTogglingPin(index);
+    setPinStates((prev) => {
+      const newOutputs = [...prev.outputs];
+      newOutputs[index] = newState;
+      return { ...prev, outputs: newOutputs };
+    });
+    try {
+      const updatedPins = await setOutputPin(index, newState, ip);
+      setPinStates(updatedPins);
+    } catch (err: any) {
+      setPinStates((prev) => {
+        const revertedOutputs = [...prev.outputs];
+        revertedOutputs[index] = !newState;
+        return { ...prev, outputs: revertedOutputs };
+      });
+      Alert.alert("Pin Error", err.message || "Failed to toggle pin");
+    } finally {
+      setTogglingPin(null);
+    }
   };
 
   const handleSaveSettings = async () => {
@@ -200,6 +231,51 @@ export default function DashboardScreen() {
           value={currentReading?.pressure ?? null}
           isLoading={isLoading && !currentReading}
         />
+      </View>
+
+      <View style={styles.sectionHeader}>
+        <View style={styles.sectionTitleRow}>
+          <MaterialCommunityIcons
+            name="electric-switch"
+            size={18}
+            color={Colors.dark.tint}
+          />
+          <Text style={styles.sectionTitle}>Output Pins</Text>
+        </View>
+        <Text style={styles.sectionHint}>Tap to toggle</Text>
+      </View>
+
+      <View style={styles.pinGrid}>
+        {pinStates.outputs.map((isOn, i) => (
+          <View key={`out-${i}`} style={styles.pinCell}>
+            <PinControl
+              index={i}
+              isOn={isOn}
+              isLoading={togglingPin === i}
+              onToggle={handleTogglePin}
+            />
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.sectionHeader}>
+        <View style={styles.sectionTitleRow}>
+          <MaterialCommunityIcons
+            name="gesture-tap-button"
+            size={18}
+            color={Colors.dark.warning}
+          />
+          <Text style={styles.sectionTitle}>Button Inputs</Text>
+        </View>
+        <Text style={styles.sectionHint}>Physical switches</Text>
+      </View>
+
+      <View style={styles.buttonGrid}>
+        {pinStates.buttons.map((isPressed, i) => (
+          <View key={`btn-${i}`} style={styles.buttonCell}>
+            <ButtonStatus index={i} isPressed={isPressed} />
+          </View>
+        ))}
       </View>
 
       <View style={styles.refreshRow}>
@@ -418,12 +494,56 @@ const styles = StyleSheet.create({
   pressureRow: {
     flexDirection: "row",
   },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 8,
+  },
+  sectionTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  sectionTitle: {
+    fontFamily: "SpaceGrotesk_600SemiBold",
+    fontSize: 15,
+    color: Colors.dark.text,
+  },
+  sectionHint: {
+    fontFamily: "SpaceGrotesk_400Regular",
+    fontSize: 11,
+    color: Colors.dark.textMuted,
+  },
+  pinGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  pinCell: {
+    width: "18.5%" as any,
+    flexGrow: 1,
+    flexBasis: "18%",
+    maxWidth: "20%",
+  },
+  buttonGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  buttonCell: {
+    width: "18.5%" as any,
+    flexGrow: 1,
+    flexBasis: "18%",
+    maxWidth: "20%",
+  },
   refreshRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
     paddingVertical: 4,
+    marginTop: 4,
   },
   intervalChip: {
     paddingHorizontal: 16,
