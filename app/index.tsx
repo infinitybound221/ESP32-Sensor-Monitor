@@ -351,7 +351,7 @@ export default function DashboardScreen() {
         data={log}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => <ReadingLogItem reading={item} />}
-        ListHeaderComponent={renderHeader}
+        ListHeaderComponent={renderHeader()}
         ListEmptyComponent={renderEmpty}
         contentContainerStyle={[
           styles.listContent,
