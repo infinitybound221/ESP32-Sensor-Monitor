@@ -11,12 +11,23 @@ import Colors from "@/constants/colors";
 
 interface PinControlProps {
   index: number;
+  outputGpio: number;
+  buttonGpio: number;
   isOn: boolean;
+  isButtonPressed: boolean;
   isLoading: boolean;
   onToggle: (index: number, newState: boolean) => void;
 }
 
-export function PinControl({ index, isOn, isLoading, onToggle }: PinControlProps) {
+export function PinControl({
+  index,
+  outputGpio,
+  buttonGpio,
+  isOn,
+  isButtonPressed,
+  isLoading,
+  onToggle,
+}: PinControlProps) {
   const scale = useSharedValue(1);
 
   const handlePress = () => {
@@ -35,6 +46,7 @@ export function PinControl({ index, isOn, isLoading, onToggle }: PinControlProps
   }));
 
   const activeColor = Colors.dark.tint;
+  const btnColor = Colors.dark.warning;
 
   return (
     <Animated.View style={animatedStyle}>
@@ -53,8 +65,9 @@ export function PinControl({ index, isOn, isLoading, onToggle }: PinControlProps
               { backgroundColor: isOn ? activeColor : Colors.dark.textMuted + "40" },
             ]}
           />
-          <Text style={styles.label}>OUT {index + 1}</Text>
+          <Text style={styles.label}>GPIO {outputGpio}</Text>
         </View>
+
         <View style={[styles.iconWrap, isOn && { backgroundColor: activeColor + "20" }]}>
           <MaterialCommunityIcons
             name={isOn ? "power" : "power-off"}
@@ -62,9 +75,38 @@ export function PinControl({ index, isOn, isLoading, onToggle }: PinControlProps
             color={isOn ? activeColor : Colors.dark.textMuted}
           />
         </View>
+
         <Text style={[styles.stateText, { color: isOn ? activeColor : Colors.dark.textMuted }]}>
           {isOn ? "ON" : "OFF"}
         </Text>
+
+        <View style={styles.divider} />
+
+        <View style={styles.btnRow}>
+          <MaterialCommunityIcons
+            name="gesture-tap"
+            size={12}
+            color={isButtonPressed ? btnColor : Colors.dark.textMuted + "80"}
+          />
+          <Text
+            style={[
+              styles.btnLabel,
+              { color: isButtonPressed ? btnColor : Colors.dark.textMuted + "80" },
+            ]}
+          >
+            SW {buttonGpio}
+          </Text>
+          <View
+            style={[
+              styles.btnDot,
+              {
+                backgroundColor: isButtonPressed
+                  ? btnColor
+                  : Colors.dark.textMuted + "30",
+              },
+            ]}
+          />
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -78,8 +120,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.dark.border,
     alignItems: "center",
-    gap: 8,
-    minHeight: 100,
+    gap: 6,
+    minHeight: 130,
     justifyContent: "space-between",
   },
   topRow: {
@@ -110,5 +152,25 @@ const styles = StyleSheet.create({
   stateText: {
     fontFamily: "SpaceGrotesk_600SemiBold",
     fontSize: 11,
+  },
+  divider: {
+    width: "80%",
+    height: 1,
+    backgroundColor: Colors.dark.border,
+  },
+  btnRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  btnLabel: {
+    fontFamily: "SpaceGrotesk_400Regular",
+    fontSize: 9,
+    letterSpacing: 0.3,
+  },
+  btnDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
   },
 });

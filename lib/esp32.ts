@@ -4,8 +4,7 @@ const ESP32_IP_KEY = "esp32_ip_address";
 const READINGS_LOG_KEY = "sensor_readings_log";
 const MAX_LOG_ENTRIES = 200;
 
-export const OUTPUT_PIN_COUNT = 10;
-export const BUTTON_PIN_COUNT = 10;
+export const OUTPUT_PIN_COUNT = 7;
 
 export interface SensorReading {
   id: string;
@@ -19,6 +18,16 @@ export interface PinStates {
   outputs: boolean[];
   buttons: boolean[];
 }
+
+export const PIN_PAIRS = [
+  { output: 2, button: 19 },
+  { output: 4, button: 23 },
+  { output: 5, button: 25 },
+  { output: 12, button: 26 },
+  { output: 13, button: 27 },
+  { output: 14, button: 32 },
+  { output: 15, button: 33 },
+];
 
 export interface Esp32Data {
   sensor: SensorReading;
@@ -74,7 +83,7 @@ function parseResponse(data: any): { temperature: number; humidity: number; pres
 
 function parsePinStates(data: any): PinStates {
   const defaultOutputs = Array(OUTPUT_PIN_COUNT).fill(false);
-  const defaultButtons = Array(BUTTON_PIN_COUNT).fill(false);
+  const defaultButtons = Array(OUTPUT_PIN_COUNT).fill(false);
 
   if (!data || typeof data !== "object") {
     return { outputs: defaultOutputs, buttons: defaultButtons };
@@ -85,11 +94,11 @@ function parsePinStates(data: any): PinStates {
     : defaultOutputs;
 
   const buttons = Array.isArray(data.buttons)
-    ? data.buttons.map((v: any) => v === 1 || v === true).slice(0, BUTTON_PIN_COUNT)
+    ? data.buttons.map((v: any) => v === 1 || v === true).slice(0, OUTPUT_PIN_COUNT)
     : defaultButtons;
 
   while (outputs.length < OUTPUT_PIN_COUNT) outputs.push(false);
-  while (buttons.length < BUTTON_PIN_COUNT) buttons.push(false);
+  while (buttons.length < OUTPUT_PIN_COUNT) buttons.push(false);
 
   return { outputs, buttons };
 }

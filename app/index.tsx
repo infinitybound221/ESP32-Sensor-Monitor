@@ -11,7 +11,6 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
-  ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons, Feather } from "@expo/vector-icons";
@@ -22,7 +21,6 @@ import { SensorCard } from "@/components/SensorCard";
 import { ReadingLogItem } from "@/components/ReadingLogItem";
 import { ConnectionStatus } from "@/components/ConnectionStatus";
 import { PinControl } from "@/components/PinControl";
-import { ButtonStatus } from "@/components/ButtonStatus";
 import {
   fetchAllData,
   setOutputPin,
@@ -32,7 +30,7 @@ import {
   getEsp32Ip,
   setEsp32Ip,
   OUTPUT_PIN_COUNT,
-  BUTTON_PIN_COUNT,
+  PIN_PAIRS,
   type SensorReading,
   type PinStates,
 } from "@/lib/esp32";
@@ -62,7 +60,7 @@ export default function DashboardScreen() {
 
   const [pinStates, setPinStates] = useState<PinStates>({
     outputs: Array(OUTPUT_PIN_COUNT).fill(false),
-    buttons: Array(BUTTON_PIN_COUNT).fill(false),
+    buttons: Array(OUTPUT_PIN_COUNT).fill(false),
   });
   const [togglingPin, setTogglingPin] = useState<number | null>(null);
 
@@ -240,9 +238,9 @@ export default function DashboardScreen() {
             size={18}
             color={Colors.dark.tint}
           />
-          <Text style={styles.sectionTitle}>Output Pins</Text>
+          <Text style={styles.sectionTitle}>GPIO Controls</Text>
         </View>
-        <Text style={styles.sectionHint}>Tap to toggle</Text>
+        <Text style={styles.sectionHint}>App + physical switch</Text>
       </View>
 
       <View style={styles.pinGrid}>
@@ -250,30 +248,13 @@ export default function DashboardScreen() {
           <View key={`out-${i}`} style={styles.pinCell}>
             <PinControl
               index={i}
+              outputGpio={PIN_PAIRS[i].output}
+              buttonGpio={PIN_PAIRS[i].button}
               isOn={isOn}
+              isButtonPressed={pinStates.buttons[i] ?? false}
               isLoading={togglingPin === i}
               onToggle={handleTogglePin}
             />
-          </View>
-        ))}
-      </View>
-
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionTitleRow}>
-          <MaterialCommunityIcons
-            name="gesture-tap-button"
-            size={18}
-            color={Colors.dark.warning}
-          />
-          <Text style={styles.sectionTitle}>Button Inputs</Text>
-        </View>
-        <Text style={styles.sectionHint}>Physical switches</Text>
-      </View>
-
-      <View style={styles.buttonGrid}>
-        {pinStates.buttons.map((isPressed, i) => (
-          <View key={`btn-${i}`} style={styles.buttonCell}>
-            <ButtonStatus index={i} isPressed={isPressed} />
           </View>
         ))}
       </View>
@@ -521,21 +502,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pinCell: {
-    width: "18.5%" as any,
     flexGrow: 1,
-    flexBasis: "18%",
-    maxWidth: "20%",
-  },
-  buttonGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  buttonCell: {
-    width: "18.5%" as any,
-    flexGrow: 1,
-    flexBasis: "18%",
-    maxWidth: "20%",
+    flexBasis: "22%",
+    maxWidth: "25%",
   },
   refreshRow: {
     flexDirection: "row",
